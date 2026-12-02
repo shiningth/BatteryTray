@@ -1,0 +1,34 @@
+name: Build Windows BatteryTray
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build BatteryTray.exe
+        run: cargo build --release --bin BatteryTray
+
+      - name: Upload BatteryTray.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryTray-Windows
+          path: target/release/BatteryTray.exe
+          retention-days: 30
