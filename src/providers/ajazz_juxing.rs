@@ -10,7 +10,7 @@
 //!
 //! For `0x13` (GetInfo), the web driver (`ajazz.x.isparkchip.com`) reads:
 //! - `r[4]`: mode (`2 | 3 | 6 | 7` wired, `0 | 1 | 4 | 5` wireless)
-//! - `r[17]`: charging flag (`1` when charging on cable)
+//! - `r[17]`: charging flag (`1` when charging, both on cable and on 2.4 GHz magnetic dock)
 //! - `r[18]`: battery level in percent (`0..=100`)
 //! - `r[20]`: wireless link flag (`1` when connected over 2.4 GHz)
 //!
@@ -21,6 +21,7 @@
 //! ```text
 //! > 0B 13 00 00 ..
 //! < 0A 13 37 00 00 FE F6 98 CD E3 85 2B 01 2B 01 02 01 00 48 00 01 ..  (72%, wireless, not charging)
+//! < 0A 13 37 00 00 FE F6 98 CD E3 85 2B 01 2B 01 02 01 01 60 00 01 ..  (96%, wireless, charging on dock)
 //! > 0B 14 00 00 ..
 //! < 0A 14 03 00 01 ..                                                 (awake)
 //! ```
@@ -316,7 +317,7 @@ pub fn parse_info(r: &[u8], is_dongle: Option<bool>) -> Option<Battery> {
         return None;
     }
     let level = i32::from(r[18]);
-    let charging = !wireless_connected && r[17] == 1;
+    let charging = r[17] == 1;
     let full_on_charger = charging && level >= 100;
     if level > 100 || (level == 0 && !charging) {
         return None;
@@ -391,10 +392,20 @@ mod tests {
     }
 
     #[test]
-    fn wireless_ignores_stale_charge_bit_and_rejects_disconnected_dongle() {
+    fn parses_wireless_magnetic_dock_charging_and_rejects_disconnected_dongle() {
+        let mut r = vec![0u8; REPORT_LENGTH];
+        let prefix = [
+            0x0A, 0x13, 0x37, 0x00, 0x00, 0xFE, 0xF6, 0x98, 0xCD, 0xE3, 0x85, 0x2B, 0x01, 0x2B, 0x01, 0x02, 0x01, 0x01,
+            0x60, 0x00, 0x01,
+        ];
+        r[..prefix.len()].copy_from_slice(&prefix);
         assert_eq!(
-            parse_info(&info_reply(0, 1, 80, 1), Some(true)),
-            Some(Battery { level: 80, charging: false, full_on_charger: false, wired: false })
+            parse_info(&r, Some(true)),
+            Some(Battery { level: 96, charging: true, full_on_charger: false, wired: false })
+        );
+        assert_eq!(
+            parse_info(&info_reply(0, 1, 100, 1), Some(true)),
+            Some(Battery { level: 100, charging: true, full_on_charger: true, wired: false })
         );
         assert_eq!(parse_info(&info_reply(0, 0, 80, 0), Some(true)), None);
     }
