@@ -2,21 +2,28 @@
 //! AJ135 V2 families (2.4 GHz receiver and USB cable).
 //!
 //! They talk on the vendor collection `FFA0:0002` using 64-byte numbered reports:
-//!   request  `0B <cmd> 00 00 ..`   (`0x13` = device info / battery, `0x14` = sleep state)
-//!   reply    `0A <cmd> <len> 00 <payload..>`
+//!
+//! ```text
+//! request  0B <cmd> 00 00 ..    (0x13 = device info / battery, 0x14 = sleep state)
+//! reply    0A <cmd> <len> 00 <payload..>
+//! ```
 //!
 //! For `0x13` (GetInfo), the web driver (`ajazz.x.isparkchip.com`) reads:
-//!   - `r[4]`: mode (`2 | 3 | 6 | 7` wired, `0 | 1 | 4 | 5` wireless)
-//!   - `r[17]`: charging flag (`1` when charging on cable)
-//!   - `r[18]`: battery level in percent (`0..=100`)
-//!   - `r[20]`: wireless link flag (`1` when connected over 2.4 GHz)
+//! - `r[4]`: mode (`2 | 3 | 6 | 7` wired, `0 | 1 | 4 | 5` wireless)
+//! - `r[17]`: charging flag (`1` when charging on cable)
+//! - `r[18]`: battery level in percent (`0..=100`)
+//! - `r[20]`: wireless link flag (`1` when connected over 2.4 GHz)
+//!
 //! For `0x14` (GetSleep), `r[4] == 0` means asleep and non-zero means awake.
 //!
 //! Verified against live hardware (`363C:ED00`, AJAZZ AJ200P NL AI MC):
-//!   > `0B 13 00 00 ..`
-//!   < `0A 13 37 00 00 FE F6 98 CD E3 85 2B 01 2B 01 02 01 00 48 00 01 ..`  (72%, wireless, not charging)
-//!   > `0B 14 00 00 ..`
-//!   < `0A 14 03 00 01 ..`                                                   (awake)
+//!
+//! ```text
+//! > 0B 13 00 00 ..
+//! < 0A 13 37 00 00 FE F6 98 CD E3 85 2B 01 2B 01 02 01 00 48 00 01 ..  (72%, wireless, not charging)
+//! > 0B 14 00 00 ..
+//! < 0A 14 03 00 01 ..                                                 (awake)
+//! ```
 
 use super::{group_by, hex_trimmed as hex, no_link_reason, one_per_id, receiver_name, remaining_ms, secs, Provider};
 use crate::hid::{self, HidDevice, HidInfo};
