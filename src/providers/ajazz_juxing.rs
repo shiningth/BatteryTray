@@ -26,13 +26,18 @@
 //! < 0A 14 03 00 01 ..                                                 (awake)
 //! ```
 
-use super::{group_by, hex_trimmed as hex, no_link_reason, one_per_id, receiver_name, remaining_ms, secs, Provider};
+use super::{
+    group_by, hex_trimmed as hex, no_link_reason, one_per_id, receiver_name, remaining_ms, secs, ClearOnDrop, Provider,
+};
 use crate::hid::{self, HidDevice, HidInfo};
 use crate::loc::{t, tf};
 use crate::log;
+use crate::monitor::{no_push, Pusher};
 use crate::reading::{DeviceKind, DeviceReading};
 use crate::sys;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const VID: u16 = 0x363C;
@@ -40,8 +45,12 @@ const VENDOR_PAGE: u16 = 0xFFA0;
 const VENDOR_USAGE: u16 = 0x0002;
 const OUTPUT_REPORT_ID: u8 = 0x0B;
 const INPUT_REPORT_ID: u8 = 0x0A;
+const CMD_EVENT: u8 = 0x12;
 const CMD_INFO: u8 = 0x13;
 const CMD_SLEEP: u8 = 0x14;
+const EVENT_BATTERY: u8 = 0xC4;
+const EVENT_SLEEP: u8 = 0xC6;
+const EVENT_LINK: u8 = 0xC7;
 const REPORT_LENGTH: usize = 64;
 const TIMEOUT_MS: u64 = 700;
 
@@ -146,9 +155,16 @@ pub struct Battery {
     pub wired: bool,
 }
 
-#[derive(Default)]
 pub struct AjazzJuxingProvider {
+    push: Pusher,
+    listeners: HashMap<String, EventListener>,
     logged: HashSet<String>,
+}
+
+impl Default for AjazzJuxingProvider {
+    fn default() -> Self {
+        Self { push: no_push(), listeners: HashMap::new(), logged: HashSet::new() }
+    }
 }
 
 impl Provider for AjazzJuxingProvider {
@@ -156,8 +172,13 @@ impl Provider for AjazzJuxingProvider {
         "AJAZZ JUXING"
     }
 
+    fn set_pusher(&mut self, push: Pusher) {
+        self.push = push;
+    }
+
     fn poll(&mut self) -> Vec<DeviceReading> {
         let mut result = Vec::new();
+        let mut active_paths = HashSet::new();
         let found = hid::enumerate(|v, p| v == VID && !EXCLUDED_PIDS.contains(&p));
         for ((vid, pid), collections) in group_by(found, |i| (i.vendor_id, i.product_id)) {
             let known = model_for_pid(pid);
@@ -170,6 +191,12 @@ impl Provider for AjazzJuxingProvider {
             // Ignore unrelated 363C devices (e.g. keyboards on FFDF:0001) unless the PID is a known mouse.
             if known.is_none() && vendor.is_none() {
                 continue;
+            }
+            if let Some(v) = vendor {
+                active_paths.insert(v.path.clone());
+                if !self.listeners.get(&v.path).is_some_and(EventListener::running) {
+                    self.listeners.insert(v.path.clone(), EventListener::start(v.clone(), self.push.clone()));
+                }
             }
             let mut trace = Vec::new();
             let mut battery = None;
@@ -206,17 +233,74 @@ impl Provider for AjazzJuxingProvider {
                 ..DeviceReading::new(id, name, DeviceKind::Mouse, t(if cable { "via.cable" } else { "via.24" }))
             });
         }
+        self.listeners.retain(|path, _| active_paths.contains(path));
         // A mouse charging on USB cable while its dongle stays plugged in shares one `id`: keep the online one.
         one_per_id(result, |r| r.online)
     }
 
     fn delay(&self, last: &[DeviceReading]) -> Duration {
-        if last.iter().any(|r| r.online) {
-            secs(60)
-        } else {
+        if last.is_empty() {
             secs(30)
+        } else if last.iter().any(|r| r.online) {
+            secs(3)
+        } else {
+            secs(5)
         }
     }
+}
+
+struct ListenerShared {
+    stopped: AtomicBool,
+    running: AtomicBool,
+}
+
+struct EventListener {
+    shared: Arc<ListenerShared>,
+}
+
+impl Drop for EventListener {
+    fn drop(&mut self) {
+        self.shared.stopped.store(true, Ordering::Relaxed);
+    }
+}
+
+impl EventListener {
+    fn start(info: HidInfo, changed: Pusher) -> Self {
+        let shared = Arc::new(ListenerShared { stopped: AtomicBool::new(false), running: AtomicBool::new(true) });
+        let s = shared.clone();
+        let started =
+            std::thread::Builder::new().name("AJAZZ JUXING events".into()).spawn(move || Self::listen(info, s, changed));
+        if started.is_err() {
+            shared.running.store(false, Ordering::Relaxed);
+        }
+        Self { shared }
+    }
+
+    fn running(&self) -> bool {
+        self.shared.running.load(Ordering::Relaxed)
+    }
+
+    fn listen(info: HidInfo, shared: Arc<ListenerShared>, changed: Pusher) {
+        let _running = ClearOnDrop(&shared.running);
+        let _ = (|| -> sys::Result<()> {
+            let dev = HidDevice::open_read_only(&info)?;
+            while !shared.stopped.load(Ordering::Relaxed) {
+                if let Some(r) = dev.read(1000)? {
+                    if is_push_event(&r) {
+                        changed();
+                    }
+                }
+            }
+            Ok(())
+        })();
+    }
+}
+
+pub fn is_push_event(r: &[u8]) -> bool {
+    r.len() >= 5
+        && r[0] == INPUT_REPORT_ID
+        && r[1] == CMD_EVENT
+        && matches!(r[3], EVENT_BATTERY | EVENT_SLEEP | EVENT_LINK)
 }
 
 impl AjazzJuxingProvider {
@@ -442,5 +526,22 @@ mod tests {
         assert_eq!(dongle.name, "AJAZZ AJ200P NL AI MC");
         assert!(EXCLUDED_PIDS.contains(&0xED20));
         assert!(model_for_pid(0xED20).is_none());
+    }
+
+    #[test]
+    fn detects_spontaneous_push_events() {
+        let mut ev = vec![0u8; REPORT_LENGTH];
+        ev[0] = INPUT_REPORT_ID;
+        ev[1] = CMD_EVENT;
+        ev[3] = EVENT_BATTERY;
+        assert!(is_push_event(&ev));
+        ev[3] = EVENT_SLEEP;
+        assert!(is_push_event(&ev));
+        ev[3] = EVENT_LINK;
+        assert!(is_push_event(&ev));
+        ev[3] = 0xC1; // DPI change
+        assert!(!is_push_event(&ev));
+        assert!(!is_push_event(&info_reply(0, 1, 96, 1)));
+        assert!(!is_push_event(&[0x0A, 0x12, 0x03, 0xC4]));
     }
 }
