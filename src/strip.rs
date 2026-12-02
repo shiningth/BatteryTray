@@ -322,10 +322,10 @@ impl Paint {
         }
     }
 
-    /// A level's color: the taskbar's text, orange or red only below the device's reminder or critical level.
+    /// A level's color: green/yellow/red/blue by tone, or the taskbar's text in a contrast theme.
     fn level(&self, tone: Tone) -> Rgb {
         match tone {
-            Tone::Warn | Tone::Bad if self.contrast.is_none() => tone.rgb(self.light),
+            Tone::Good | Tone::Warn | Tone::Bad | Tone::Charge if self.contrast.is_none() => tone.rgb(self.light),
             _ => self.text,
         }
     }
@@ -385,7 +385,7 @@ fn layout(slots: &[Slot], scale: f32, paint: &Paint, measure: &mut dyn FnMut(Fac
         if slot.power {
             let alone = slot.level.is_empty();
             x += px(if alone { GLYPH_GAP } else { BOLT_GAP });
-            add(&mut x, Mark::Bolt { alone }, opaque(paint.text));
+            add(&mut x, Mark::Bolt { alone }, opaque(paint.level(slot.tone)));
         }
     }
     (pieces, x + px(PAD))
@@ -1550,15 +1550,23 @@ mod tests {
         assert_eq!((pieces[5].w, pieces[5].tall, pieces[2].w, pieces[2].tall), (7, 12, 1, 16));
         // Alone the lightning is larger: 8 by 14, from row 13
         assert_eq!((pieces[11].w, pieces[11].tall, pieces[11].top(40)), (8, 14, 13));
-        // The taskbar's white; orange only for the level of the device below its reminder level; the hairlines faint
+        // Glyphs stay white; levels and bolts follow their tone (green, blue, yellow); the hairlines faint
         let white = (255, 255, 255, 255);
         let rule = |p: &&Piece| p.mark == Mark::Rule;
-        assert!(pieces.iter().filter(|p| !rule(p) && name(p) != "≈15").all(|p| p.color == white));
+        assert!([pieces[0].color, pieces[3].color, pieces[7].color, pieces[10].color].iter().all(|&c| c == white));
         assert!(pieces.iter().filter(rule).all(|p| p.color == (255, 255, 255, 56)));
+        assert_eq!(pieces[1].color, (0x6C, 0xCB, 0x5F, 255));
+        assert_eq!(pieces[4].color, (0x60, 0xCD, 0xFF, 255));
+        assert_eq!(pieces[5].color, (0x60, 0xCD, 0xFF, 255));
         assert_eq!(pieces[8].color, (0xF7, 0xC0, 0x4A, 255));
-        // On a light taskbar, its dark text and the darker orange
+        assert_eq!(pieces[11].color, (0x60, 0xCD, 0xFF, 255));
+        // On a light taskbar, its dark text and the darker tone colors
         let light = layout(&slots, 1.0, &Paint::of(true, None), &mut measure).0;
-        assert_eq!((light[0].color, light[8].color), ((0x1A, 0x1A, 0x1A, 255), (0x9D, 0x5D, 0x00, 255)));
+        assert_eq!((light[0].color, light[1].color, light[8].color), (
+            (0x1A, 0x1A, 0x1A, 255),
+            (0x0F, 0x7B, 0x0F, 255),
+            (0x9D, 0x5D, 0x00, 255),
+        ));
         assert_eq!(light[2].color, (0x1A, 0x1A, 0x1A, 56));
         // A contrast theme: its text color for everything, the hairlines too
         let theme = Paint::of(false, Some(((255, 255, 0), (0, 120, 215), (255, 255, 255))));
