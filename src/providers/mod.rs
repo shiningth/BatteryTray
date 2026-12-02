@@ -1,5 +1,6 @@
 //! The battery protocols, one provider per family of devices.
 
+pub mod ajazz_juxing;
 pub mod ajazz_mouse;
 pub mod apple_keyboard;
 #[cfg(target_os = "macos")]
@@ -71,6 +72,7 @@ pub fn create(state: &Arc<StateStore>) -> Vec<Box<dyn Provider>> {
         Box::new(xenta::XentaReceiverProvider::new(state.clone())),
         Box::new(steelseries::SteelSeriesProvider::default()),
         Box::new(oem_mouse::OemMouseProvider::default()),
+        Box::new(ajazz_juxing::AjazzJuxingProvider::default()),
         Box::new(ajazz_mouse::AjazzMouseProvider::default()),
         Box::new(aula_mchose::AulaMchoseProvider::new(state.clone())),
         Box::new(sonix_keyboard::SonixKeyboardProvider::new(state.clone())),
