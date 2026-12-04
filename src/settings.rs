@@ -33,6 +33,80 @@ pub const AUTO_CLOSE_SECONDS: (i32, i32) = (1, 99_999);
 /// How many devices the menu bar item on macOS (Settings > General > Menu bar) and the taskbar strip on Windows
 /// (Settings > General > Taskbar) may show.
 pub const MENU_BAR_DEVICES: (i32, i32) = (1, 5);
+/// How many widgets the desktop holds at most: more than anyone puts there, few enough for a file edited by hand
+pub const DESKTOP_WIDGETS: usize = 12;
+
+/// A desktop widget's layout (Windows: widgets): the device to charge next, rings, or a list. The macOS widgets of
+/// the same names are the system's and are kept by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WidgetKind {
+    Next,
+    Rings,
+    List,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WidgetSize {
+    Small,
+    Medium,
+    Large,
+}
+
+impl WidgetKind {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "next" => Some(Self::Next),
+            "rings" => Some(Self::Rings),
+            "list" => Some(Self::List),
+            _ => None,
+        }
+    }
+
+    /// The sizes it comes in; the first is the one it gets when it is given another
+    pub fn sizes(self) -> &'static [WidgetSize] {
+        match self {
+            Self::Next => &[WidgetSize::Small],
+            Self::Rings => &[WidgetSize::Medium, WidgetSize::Small, WidgetSize::Large],
+            Self::List => &[WidgetSize::Large],
+        }
+    }
+}
+
+impl WidgetSize {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "small" => Some(Self::Small),
+            "medium" => Some(Self::Medium),
+            "large" => Some(Self::Large),
+            _ => None,
+        }
+    }
+}
+
+/// One widget on the Windows desktop.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DesktopWidget {
+    pub kind: WidgetKind,
+    pub size: WidgetSize,
+    /// Every level in its color, not only a low one. A widget is added so; "Colorful" in its menu takes it back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub colorful: bool,
+    /// Its left top on the screen, in pixels. None for one that was just added: the desktop finds it a free place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<i32>,
+}
+
+impl DesktopWidget {
+    /// A widget as it is added: colorful, with no place yet
+    pub fn new(kind: WidgetKind, size: WidgetSize) -> Self {
+        Self { kind, size, colorful: true, x: None, y: None }
+    }
+}
 /// A sound setting's default: the system's own sound, as the app always had.
 const SYSTEM_SOUND: &str = "system";
 
@@ -137,6 +211,10 @@ pub struct AppSettings {
     /// first pin or drag: until then the list goes by kind and name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub device_order: Vec<String>,
+    /// Windows: the widgets on the desktop (widgets), in the order they were added. None unless the user puts one
+    /// there: they are windows of the app's laid on the desktop.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub desktop_widgets: Vec<DesktopWidget>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -170,6 +248,7 @@ impl Default for AppSettings {
             autostart_banner_dismissed: false,
             admin_banner_dismissed: false,
             device_order: Vec::new(),
+            desktop_widgets: Vec::new(),
             extra: Map::new(),
         }
     }
@@ -314,6 +393,19 @@ impl AppSettings {
                     }
                     _ => false,
                 },
+                "DesktopWidgets" => match v {
+                    Value::Array(widgets) => {
+                        for widget in widgets {
+                            // One without a kind or a size the app knows: skipped
+                            match widget_from(widget) {
+                                Some(widget) => s.desktop_widgets.push(widget),
+                                None => clean = false,
+                            }
+                        }
+                        true
+                    }
+                    _ => false,
+                },
                 _ => {
                     s.extra.insert(key.clone(), v.clone());
                     true
@@ -368,6 +460,16 @@ impl AppSettings {
         // A device has one place in the user's order: named twice (by hand), the first one counts
         let mut seen = HashSet::new();
         self.device_order.retain(|id| seen.insert(id.clone()));
+        // A widget has a size its kind comes in, and its whole place or none
+        self.desktop_widgets.truncate(DESKTOP_WIDGETS);
+        for widget in &mut self.desktop_widgets {
+            if !widget.kind.sizes().contains(&widget.size) {
+                widget.size = widget.kind.sizes()[0];
+            }
+            if widget.x.is_none() || widget.y.is_none() {
+                (widget.x, widget.y) = (None, None);
+            }
+        }
     }
 
     pub fn save(&self) {
@@ -517,6 +619,19 @@ impl AppSettings {
         d.low_percent = None;
         d.critical_percent = None;
     }
+}
+
+/// A desktop widget as the file has it: its kind and size by name, its place when it has one.
+fn widget_from(value: &Value) -> Option<DesktopWidget> {
+    let fields = value.as_object()?;
+    let text = |key: &str| fields.get(key).and_then(Value::as_str);
+    Some(DesktopWidget {
+        kind: WidgetKind::parse(text("Kind")?)?,
+        size: WidgetSize::parse(text("Size")?)?,
+        colorful: fields.get("Colorful").and_then(Value::as_bool).unwrap_or(false),
+        x: fields.get("X").and_then(int),
+        y: fields.get("Y").and_then(int),
+    })
 }
 
 fn device_from(fields: &Map<String, Value>) -> (DeviceSettings, bool) {
@@ -728,6 +843,53 @@ mod tests {
         let (on, clean) = AppSettings::from_value(&serde_json::json!({ "TaskbarStrip": true }));
         assert!(clean && on.taskbar_strip);
         assert!(serde_json::to_string(&on).unwrap().contains("\"TaskbarStrip\":true"));
+    }
+
+    #[test]
+    fn desktop_widgets_are_kept_with_their_places_and_none_are_written_until_one_is_added() {
+        let s = AppSettings::default();
+        assert!(s.desktop_widgets.is_empty());
+        assert!(!serde_json::to_string(&s).unwrap().contains("DesktopWidgets"));
+        let (mut read, clean) = AppSettings::from_value(&serde_json::json!({ "DesktopWidgets": [
+            { "Kind": "rings", "Size": "medium", "Colorful": true, "X": 1560, "Y": 16 },
+            { "Kind": "next", "Size": "large" },
+            { "Kind": "list", "Size": "large", "X": 5 },
+            { "Kind": "clock", "Size": "small" },
+            7,
+        ] }));
+        assert!(!clean, "one of a kind the app doesn't know and a number: skipped, the rest read");
+        read.normalize();
+        let rings = DesktopWidget {
+            colorful: true,
+            x: Some(1560),
+            y: Some(16),
+            ..DesktopWidget::new(WidgetKind::Rings, WidgetSize::Medium)
+        };
+        // "Charge next" comes small only; half a place is none; one the file doesn't call colorful is plain
+        let plain = |kind, size| DesktopWidget { colorful: false, ..DesktopWidget::new(kind, size) };
+        let widgets = [rings, plain(WidgetKind::Next, WidgetSize::Small), plain(WidgetKind::List, WidgetSize::Large)];
+        assert_eq!(read.desktop_widgets, widgets);
+        // A widget is added colorful, and the file says so
+        let added = AppSettings {
+            desktop_widgets: vec![DesktopWidget::new(WidgetKind::List, WidgetSize::Large)],
+            ..Default::default()
+        };
+        assert!(added.desktop_widgets[0].colorful);
+        let text = serde_json::to_string(&added).unwrap();
+        assert!(text.contains(r#""DesktopWidgets":[{"Kind":"list","Size":"large","Colorful":true}]"#), "{text}");
+        // Written with its place when it has one, and read back the same
+        let text = serde_json::to_string(&read).unwrap();
+        let written = r#""DesktopWidgets":[{"Kind":"rings","Size":"medium","Colorful":true,"X":1560,"Y":16},{"Kind":"next","Size":"small"},"#;
+        assert!(text.contains(written), "{text}");
+        let (mut again, clean) = AppSettings::from_value(&serde_json::from_str(&text).unwrap());
+        again.normalize();
+        assert!(clean);
+        assert_eq!(again.desktop_widgets, widgets);
+        // More than the desktop holds: the first ones
+        let many: Vec<Value> = (0..20).map(|_| serde_json::json!({ "Kind": "next", "Size": "small" })).collect();
+        let (mut many, _) = AppSettings::from_value(&serde_json::json!({ "DesktopWidgets": many }));
+        many.normalize();
+        assert_eq!(many.desktop_widgets.len(), DESKTOP_WIDGETS);
     }
 
     #[test]

@@ -10,10 +10,11 @@ use batterytray::loc::{self, t, tf};
 use batterytray::main_view;
 use batterytray::reading::{DeviceKind, DeviceReading};
 use batterytray::rows::{self, DeviceRow};
-use batterytray::settings::{AppSettings, DEFAULT_HOTKEY};
+use batterytray::settings::{AppSettings, WidgetKind, WidgetSize, DEFAULT_HOTKEY};
 use batterytray::sounds;
 use batterytray::updater::Version;
 use batterytray::view::Tone;
+use batterytray::widgets;
 use chrono::{DateTime, Local, TimeDelta};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
@@ -189,6 +190,7 @@ pub fn main() {
         main.set_theme(settings.theme.clone().into());
         main.set_taskbar_strip(settings.taskbar_strip);
         main.set_taskbar_devices(settings.menu_bar_devices);
+        main.set_widgets_caption(t("widgets.row.about").into());
         main.set_update_status(tf("upd.uptodate", &[&version]).into());
         main.set_update_checked_text(tf("upd.checked", &[&now.format("%H:%M")]).into());
         main.set_install_text(tf("upd.install", &[&latest]).into());
@@ -271,6 +273,43 @@ pub fn main() {
     main.set_settings_tab(0);
     main.set_taskbar_strip(true);
     render(&window, scale, size, &folder.join("main-settings-taskbar.png"));
+
+    // The desktop widgets' screen, its pictures as Rust draws them for the window's scale (as large as the widgets
+    // are): the window as it opens, and the whole page in a window high enough for it; with the devices of the app's
+    // pictures and three widgets on the desktop, and with three devices and none on the desktop yet
+    let previews = |content: &widgets::Content| {
+        let pictures: Vec<slint::Image> = [
+            (WidgetKind::Next, WidgetSize::Small),
+            (WidgetKind::Rings, WidgetSize::Small),
+            (WidgetKind::Rings, WidgetSize::Medium),
+            (WidgetKind::Rings, WidgetSize::Large),
+            (WidgetKind::List, WidgetSize::Large),
+        ]
+        .into_iter()
+        .filter_map(|(kind, size)| {
+            let look = widgets::Look { kind, size, colorful: true, hover: false };
+            let (pixels, w, h) = widgets::small(look, content, scale)?;
+            let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+            buffer.make_mut_bytes().copy_from_slice(&pixels);
+            Some(slint::Image::from_rgba8_premultiplied(buffer))
+        })
+        .collect();
+        ModelRc::new(VecModel::from(pictures))
+    };
+    let sample = widgets::sample(light);
+    let mut three = sample.clone();
+    three.devices.truncate(3);
+    (three.next, three.four, three.six) = (Some(2), vec![0, 1, 2], vec![0, 1, 2]);
+    for (name, page) in [("", size), ("-whole", (440.0, 1230.0))] {
+        for (devices, content, count) in [("", &sample, 3), ("-three", &three, 0)] {
+            let (main, window) = open(&rows);
+            main.set_widgets_count_text(tf("widgets.count", &[&count]).into());
+            main.set_widgets_any(count > 0);
+            main.set_widget_previews(previews(content));
+            main.set_screen(2);
+            render(&window, scale, page, &folder.join(format!("main-widgets{name}{devices}.png")));
+        }
+    }
 
     let (main, window) = open(&rows);
     main.set_screen(1);
@@ -438,6 +477,16 @@ pub fn main() {
     };
     overlay.set_rows(rows(entries.clone(), batterytray::overlay::row_limit(1920.0)));
     render(&window, scale, (420.0, 44.0), &folder.join("overlay.png"));
+
+    // Without names, a device charging with its level unknown: its bolt as close to its icon as after a level
+    let charging = vec![
+        OverlayEntry { show_name: false, level: "49%".into(), ..entries[0].clone() },
+        OverlayEntry { show_name: false, ..entries[1].clone() },
+    ];
+    overlay.set_rows(rows(charging, batterytray::overlay::row_limit(1920.0)));
+    render(&window, scale, (420.0, 44.0), &folder.join("overlay-charging.png"));
+    let size = (overlay.get_content_width(), overlay.get_content_height());
+    render(&window, scale, size, &folder.join("overlay-charging.png"));
 
     // Many devices with their names, on a 1280 px wide screen: the list goes on in the next row
     let many: Vec<OverlayEntry> = (0..7)

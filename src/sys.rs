@@ -75,6 +75,15 @@ pub fn is_elevated() -> bool {
     return crate::mac::is_root();
 }
 
+/// Runs `f` so that what the system's frameworks leave to the thread to release is released when it returns: in an
+/// autorelease pool of its own on macOS (see `mac::autoreleased`); Windows has nothing of the kind.
+pub fn autoreleased<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(windows)]
+    return f();
+    #[cfg(target_os = "macos")]
+    return crate::mac::autoreleased(f);
+}
+
 /// The macOS version as the system names it: "26.6.2".
 #[cfg(target_os = "macos")]
 pub fn macos_version() -> String {

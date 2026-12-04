@@ -116,10 +116,11 @@ pub fn summary(r: &DeviceReading) -> String {
     }
 }
 
-/// Runs one poll, a panic counting as a poll that found nothing (as an exception did in C#).
+/// Runs one poll, a panic counting as a poll that found nothing (as an exception did in C#). What the system's
+/// frameworks leave to the polling thread to release goes when the poll is over.
 pub fn poll_safely(provider: &mut dyn Provider) -> Vec<DeviceReading> {
     let name = provider.name();
-    match catch_unwind(AssertUnwindSafe(|| provider.poll())) {
+    match catch_unwind(AssertUnwindSafe(|| crate::sys::autoreleased(|| provider.poll()))) {
         Ok(result) => result,
         Err(panic) => {
             let text = panic

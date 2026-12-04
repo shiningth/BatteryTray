@@ -25,6 +25,13 @@ impl Cf {
         let c = CString::new(text.replace('\0', "")).unwrap_or_default();
         Self(unsafe { CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), UTF8) })
     }
+
+    /// Gives up the ownership: the object stays, and the caller releases it.
+    pub fn into_raw(self) -> CFTypeRef {
+        let object = self.0;
+        std::mem::forget(self);
+        object
+    }
 }
 
 impl Drop for Cf {
@@ -168,6 +175,15 @@ pub fn macos_version() -> String {
         return String::new();
     }
     String::from_utf8_lossy(&buf[..size]).trim_end_matches('\0').to_string()
+}
+
+/// Runs `f` in an autorelease pool of its own, emptied when it returns. The system's frameworks leave some of the
+/// objects they make to the calling thread's pool, and on a thread of ours nothing empties that pool until the thread
+/// ends: on one that runs for good, a provider's, they piled up for as long as the app ran. The HID framework does
+/// so each time an input report callback is registered - the device's elements and their buffers, some 60 KB a
+/// time for a receiver with 130 elements (#67).
+pub fn autoreleased<T>(f: impl FnOnce() -> T) -> T {
+    objc2::rc::autoreleasepool(|_| f())
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]

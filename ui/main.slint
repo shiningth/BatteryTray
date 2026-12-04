@@ -7,6 +7,7 @@ import { Palette, T, Card, Glyph, Btn } from "theme.slint";
 import { Tip, TipLayer, DropdownList, DropdownLayer } from "controls.slint";
 import { DeviceItem, DeviceUi, Drag, DeviceView, DevicesScreen, DeviceMenu } from "devices.slint";
 import { SettingsScreen, GeneralPage, RemindersPage, OverlayPage } from "settings.slint";
+import { WidgetsScreen } from "widgets.slint";
 
 export component MainWindow inherits Window {
     title: T.t("app.title");
@@ -42,6 +43,14 @@ export component MainWindow inherits Window {
     in property <string> theme;
     in property <bool> taskbar-strip;
     in property <int> taskbar-devices;
+    // The desktop widgets: what the row that opens their screen says under its name, and on that screen their
+    // pictures (drawn by Rust while the screen is open), how many the desktop has, and whether it can take more
+    in property <string> widgets-caption;
+    in property <[image]> widget-previews;
+    in property <string> widgets-count-text;
+    in property <bool> widgets-any;
+    in property <bool> widgets-full;
+    out property <bool> widgets-open: root.screen == 2;
     in property <string> update-status;
     in property <string> update-checked-text;
     in property <string> update-notes;
@@ -97,6 +106,11 @@ export component MainWindow inherits Window {
     callback theme-chosen(theme: string);
     callback taskbar-strip-changed(on: bool);
     callback taskbar-devices-chosen(devices: int);
+    // The widgets' screen came into sight: its pictures are wanted
+    callback widgets-shown();
+    // A widget of a kind (0 next, 1 rings, 2 list) and a size (0 small, 1 medium, 2 large) for the desktop
+    callback widget-added(kind: int, size: int);
+    callback widgets-removed();
     callback test-alert();
     callback open-folder();
     callback suggest-improvement();
@@ -172,6 +186,12 @@ export component MainWindow inherits Window {
             keys.focus();
             return true;
         }
+        if (root.screen == 2) {
+            Tip.cancel();
+            root.screen = 1;
+            keys.focus();
+            return true;
+        }
         if (root.screen == 1) {
             // A tooltip about to show would come up over the other screen: the pointer has not left its anchor
             Tip.cancel();
@@ -180,6 +200,14 @@ export component MainWindow inherits Window {
             return true;
         }
         false
+    }
+    // The widgets' screen, from wherever the window is: a widget's menu asks for it ("Add a widget…"), and Rust,
+    // which calls this, then draws the screen's pictures itself
+    public function show-widgets() {
+        Tip.cancel();
+        root.screen = 2;
+        root.settings-tab = 0;
+        keys.focus();
     }
     // As the window is when it opens: everything closed, typed text dropped, on the devices or on the settings
     public function reset-screen(settings: bool) {
@@ -382,6 +410,7 @@ export component MainWindow inherits Window {
                     theme: root.theme;
                     taskbar-strip: root.taskbar-strip;
                     taskbar-devices: root.taskbar-devices;
+                    widgets-caption: root.widgets-caption;
                     update-status: root.update-status;
                     update-checked-text: root.update-checked-text;
                     update-notes: root.update-notes;
@@ -394,6 +423,10 @@ export component MainWindow inherits Window {
                     theme-chosen(theme) => { root.theme-chosen(theme); }
                     taskbar-strip-changed(on) => { root.taskbar-strip-changed(on); }
                     taskbar-devices-chosen(devices) => { root.taskbar-devices-chosen(devices); }
+                    open-widgets => {
+                        root.show-widgets();
+                        root.widgets-shown();
+                    }
                     install-update => { root.install-update(); }
                     check-updates => { root.check-updates(); }
                     auto-update-changed(on) => { root.auto-update-changed(on); }
@@ -446,6 +479,21 @@ export component MainWindow inherits Window {
                     overlay-reset => { root.overlay-reset(); }
                     overlay-preview => { root.overlay-preview(); }
                 }
+            }
+            // The widgets' screen, behind the settings' "Desktop" row: back leads to the settings
+            WidgetsScreen {
+                visible: root.screen == 2;
+                previews: root.widget-previews;
+                count-text: root.widgets-count-text;
+                any: root.widgets-any;
+                full: root.widgets-full;
+                back => {
+                    Tip.cancel();
+                    root.screen = 1;
+                    keys.focus();
+                }
+                add(kind, size) => { root.widget-added(kind, size); }
+                remove-all => { root.widgets-removed(); }
             }
 
             // The layers, last: above both screens, outside every scroll view, first to get pointer events.

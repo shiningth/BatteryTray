@@ -1,0 +1,209 @@
+// The widgets' screen (Settings > General > Desktop): every widget the desktop can hold, as large as it is there
+// and with the user's devices - what is pressed is what lands on the desktop. They stand one under the other as
+// they would on a desktop, the two small ones side by side (as wide together as a medium or a large one), and the
+// page scrolls. Pressing one puts it on the desktop; the rest (its place, its size, its colors, taking it away) is
+// done on the widget itself, which the ⓘ says. A picture's name shows as its tooltip: the screen has one line of
+// text. Under the pictures, how many widgets the desktop has, and "Remove all". Rust draws the pictures
+// (widgets::small) and does the adding.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette, T, Glyph, Card, Btn } from "theme.slint";
+import { TipButton, TipArea, InfoTip } from "controls.slint";
+
+// A widget's picture, a button: under the pointer an outline in the accent color along its edge and a "+" in its
+// corner, both inside it, as its neighbours stand close
+component Preview inherits Rectangle {
+    in property <image> picture;
+    // For a screen reader: which widget
+    in property <string> name;
+    // The tooltip: the name, and what the widget is for where its picture doesn't say
+    in property <string> tip: root.name;
+    in property <bool> enabled: true;
+    callback clicked();
+    // The picture pixel for pixel, as Rust drew it for this screen's scale
+    width: root.picture.width * 1phx;
+    height: root.picture.height * 1phx;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: T.t("widgets.add") + " " + root.name;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Image {
+        source: root.picture;
+        width: parent.width;
+        height: parent.height;
+    }
+    // A widget's own corners
+    if touch.has-hover && root.enabled: Rectangle {
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: touch.pressed ? Palette.accent-hover : Palette.accent;
+    }
+    if touch.has-hover && root.enabled: Rectangle {
+        x: parent.width - self.width - 10px;
+        y: 10px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: touch.pressed ? Palette.accent-hover : Palette.accent;
+        Glyph {
+            text: "\u{E710}";
+            font-size: 12px;
+            color: Palette.on-accent;
+            horizontal-alignment: center;
+        }
+    }
+    touch := TipArea {
+        tip: root.tip;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+export component WidgetsScreen inherits Rectangle {
+    // The pictures: "Charge next", the small, medium and large "Rings", the "List"
+    in property <[image]> previews;
+    // "Widgets on the desktop: 3", while there are any
+    in property <string> count-text;
+    in property <bool> any;
+    // The desktop holds as many as it takes: no more can be added
+    in property <bool> full;
+    callback back();
+    // The kind (0 next, 1 rings, 2 list) and the size (0 small, 1 medium, 2 large)
+    callback add(int, int);
+    callback remove-all();
+
+    // A large widget's width, which the screen's one column has, and what two small ones leave of it: the gap
+    // between two widgets, to the pixel
+    property <length> column: root.previews[3].width * 1phx;
+    property <length> gap: (root.previews[3].width - 2 * root.previews[1].width) * 1phx;
+
+    VerticalLayout {
+        padding-top: 14px;
+        padding-right: 14px;
+        padding-bottom: 12px;
+        padding-left: 20px;
+        // As the settings' own header: the back arrow's left edge in line with the content
+        HorizontalLayout {
+            padding-right: 6px;
+            padding-left: -8px;
+            spacing: 4px;
+            TipButton {
+                width: 34px;
+                height: 34px;
+                glyph: "\u{E72B}";
+                glyph-size: 16px;
+                tip: T.t("back");
+                clicked => { root.back(); }
+            }
+            Text {
+                text: T.t("widgets.title");
+                font-size: 22px;
+                font-weight: 600;
+                color: Palette.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 10px;
+                    padding-right: 6px;
+                    padding-bottom: 4px;
+                    // One column as wide as the widgets, in the middle: the line of text, the pictures and the
+                    // row under them share its edges
+                    HorizontalLayout {
+                        alignment: center;
+                        VerticalLayout {
+                            width: root.column;
+                            alignment: start;
+                            spacing: root.gap;
+                            // What a press does, in one line; what can be done with a widget once it is there,
+                            // behind the ⓘ
+                            HorizontalLayout {
+                                padding-bottom: 4px;
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: root.full ? T.t("widgets.full") : T.t("widgets.intro");
+                                    color: root.full ? Palette.text : Palette.secondary;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    InfoTip {
+                                        hint: T.t("widgets.more");
+                                        label: T.t("widgets.more.label");
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: root.gap;
+                                Preview {
+                                    picture: root.previews[0];
+                                    name: T.t("widget.next");
+                                    tip: T.t("widget.next") + "\n" + T.t("widget.next.about");
+                                    enabled: !root.full;
+                                    clicked => { root.add(0, 0); }
+                                }
+                                Preview {
+                                    picture: root.previews[1];
+                                    name: T.t("widget.rings") + ", " + T.t("widget.small");
+                                    enabled: !root.full;
+                                    clicked => { root.add(1, 0); }
+                                }
+                            }
+                            Preview {
+                                picture: root.previews[2];
+                                name: T.t("widget.rings") + ", " + T.t("widget.medium");
+                                enabled: !root.full;
+                                clicked => { root.add(1, 1); }
+                            }
+                            Preview {
+                                picture: root.previews[3];
+                                name: T.t("widget.rings") + ", " + T.t("widget.large");
+                                enabled: !root.full;
+                                clicked => { root.add(1, 2); }
+                            }
+                            Preview {
+                                picture: root.previews[4];
+                                name: T.t("widget.list");
+                                tip: T.t("widget.list") + "\n" + T.t("widget.list.about");
+                                enabled: !root.full;
+                                clicked => { root.add(2, 2); }
+                            }
+                            if root.any: Card {
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 12px;
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
+                                    spacing: 12px;
+                                    Text {
+                                        text: root.count-text;
+                                        color: Palette.text;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        wrap: word-wrap;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Btn {
+                                            text: T.t("widgets.remove.all");
+                                            clicked => { root.remove-all(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

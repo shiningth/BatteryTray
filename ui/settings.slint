@@ -176,6 +176,8 @@ export component GeneralPage inherits Page {
     // The devices' levels on the taskbar (strip.rs), and how many devices of them
     in property <bool> taskbar-strip;
     in property <int> taskbar-devices;
+    // Under the row that opens the widgets' screen: what they are, or how many the desktop has
+    in property <string> widgets-caption;
     in property <string> update-status;
     in property <string> update-checked-text;
     in property <string> update-notes;
@@ -188,6 +190,7 @@ export component GeneralPage inherits Page {
     callback theme-chosen(string);
     callback taskbar-strip-changed(bool);
     callback taskbar-devices-chosen(int);
+    callback open-widgets();
     callback install-update();
     callback check-updates();
     callback auto-update-changed(bool);
@@ -241,18 +244,11 @@ export component GeneralPage inherits Page {
             }
         }
     }
-    HorizontalLayout {
+    VerticalLayout {
         padding-top: 14px;
         padding-left: 2px;
-        spacing: 8px;
-        alignment: start;
         SectionHeader {
             text: T.t("taskbar.header");
-            vertical-alignment: center;
-        }
-        VerticalLayout {
-            alignment: center;
-            NewBadge { }
         }
     }
     Card {
@@ -265,19 +261,80 @@ export component GeneralPage inherits Page {
                 checked: root.taskbar-strip;
                 toggled(on) => { root.taskbar-strip-changed(on); }
             }
-            // How many, only while they are shown; under the switch's label, not under its glyph
-            if root.taskbar-strip: Divider { }
-            if root.taskbar-strip: ControlRow {
-                padding-left: 48px;
-                text: T.t("taskbar.devices");
-                Dropdown {
-                    min-width: 72px;
-                    label: T.t("taskbar.devices");
-                    options: ["1", "2", "3", "4", "5"];
-                    current: root.taskbar-devices - 1;
-                    selected(i) => { root.taskbar-devices-chosen(i + 1); }
+            // How many, only while they are shown: opens and closes smoothly with the switch, as the reminder's
+            // auto-close does. Under the switch's label, not under its glyph
+            Collapsible {
+                open: root.taskbar-strip;
+                Divider { }
+                ControlRow {
+                    padding-left: 48px;
+                    text: T.t("taskbar.devices");
+                    Dropdown {
+                        min-width: 72px;
+                        label: T.t("taskbar.devices");
+                        options: ["1", "2", "3", "4", "5"];
+                        current: root.taskbar-devices - 1;
+                        selected(i) => { root.taskbar-devices-chosen(i + 1); }
+                    }
                 }
             }
+        }
+    }
+    HorizontalLayout {
+        padding-top: 14px;
+        padding-left: 2px;
+        spacing: 8px;
+        alignment: start;
+        SectionHeader {
+            text: T.t("desktop.header");
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            NewBadge { }
+        }
+    }
+    // The whole row opens the widgets' screen (widgets.slint)
+    Card {
+        background: widgets-touch.pressed ? Palette.control-pressed : widgets-touch.has-hover ? Palette.control-hover : Palette.card;
+        accessible-role: button;
+        accessible-label: T.t("widgets.row");
+        accessible-description: root.widgets-caption;
+        accessible-action-default => { root.open-widgets(); }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 14px;
+            padding-top: 9px;
+            padding-bottom: 9px;
+            spacing: 12px;
+            min-height: 56px;
+            Glyph {
+                width: 20px;
+                text: "\u{E7F4}";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: T.t("widgets.row");
+                    color: Palette.text;
+                    wrap: word-wrap;
+                }
+                Hint {
+                    text: root.widgets-caption;
+                }
+            }
+            Glyph {
+                text: "\u{E76C}";
+                font-size: 12px;
+            }
+        }
+        widgets-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open-widgets(); }
         }
     }
     VerticalLayout {

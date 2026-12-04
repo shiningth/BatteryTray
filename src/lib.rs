@@ -49,4 +49,6 @@ pub mod update_service;
 pub mod updater;
 pub mod view;
 #[cfg(windows)]
+pub mod widgets;
+#[cfg(windows)]
 pub mod win;

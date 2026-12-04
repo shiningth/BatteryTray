@@ -1726,6 +1726,7 @@ mod tests {
     /// The strip is drawn again whenever a level changes, for as long as the app runs.
     #[test]
     fn drawing_the_strip_leaves_no_gdi_objects_behind() {
+        let _one = crate::win::GDI_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         const CURRENT_PROCESS: isize = -1;
         const GDI_OBJECTS: u32 = 0;
         let count = || unsafe { GetGuiResources(CURRENT_PROCESS, GDI_OBJECTS) };

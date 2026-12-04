@@ -131,7 +131,7 @@ export component TipLayer inherits Rectangle {
 // The TouchArea of a tooltip's anchor. It arms the tooltip when the pointer comes in and takes it back when the
 // pointer leaves, presses or turns the wheel, and when the anchor moves away under a resting pointer (the list
 // scrolls, the layout changes): the pointer is told about the element under it only when it moves itself.
-component TipArea inherits TouchArea {
+export component TipArea inherits TouchArea {
     in property <string> tip;
     // A press shows the tooltip at once (the ⓘ, which does nothing else) instead of taking it back (a button's press)
     in property <bool> show-on-press;

@@ -643,8 +643,12 @@ struct OverlayView: View {
                             if entry.showName {
                                 Text(entry.name).lineLimit(1).truncationMode(.tail).frame(maxWidth: 140, alignment: .leading)
                             }
+                            // Charging with the level unknown, the bolt takes the level's place: an empty level
+                            // would still keep its gaps on both sides
                             HStack(spacing: 3) {
-                                Text(entry.level).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                                if !entry.level.isEmpty {
+                                    Text(entry.level).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                                }
                                 if entry.power {
                                     Image(systemName: "bolt.fill").font(.system(size: 15, weight: .semibold))
                                 }

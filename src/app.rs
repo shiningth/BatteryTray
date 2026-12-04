@@ -14,7 +14,7 @@ use crate::monitor::Monitor;
 use crate::overlay::{Overlay, Rect};
 use crate::reading::DeviceReading;
 use crate::rows::{self, AlertManager, ChargeDoneWatcher, DeviceRow};
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, DesktopWidget, WidgetKind, WidgetSize, DESKTOP_WIDGETS};
 use crate::sound_player::{self, Player};
 use crate::sounds::{self, Choice};
 use crate::state::StateStore;
@@ -22,6 +22,7 @@ use crate::strip::{self, Strip};
 use crate::tray::{self, Tray, MENU_EXIT, MENU_HIDE_STRIP, MENU_OPEN, MENU_REFRESH, MENU_SETTINGS};
 use crate::update_service::{Event, Status, UpdateService};
 use crate::updater::{self, ReleaseInfo, Version};
+use crate::widgets::{self, Widgets};
 use crate::{diag, gui, log, providers, theme, view, win};
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -244,6 +245,8 @@ pub struct App {
     tray: Option<Tray>,
     /// The devices' levels on the taskbar, while the settings have them there
     strip: Option<Strip>,
+    /// The desktop widgets, while the settings name any
+    widgets: Option<Widgets>,
     tooltip: String,
     charge_done: ChargeDoneWatcher,
     alerts: AlertManager,
@@ -326,6 +329,7 @@ impl App {
             monitor: Some(monitor),
             tray: Some(tray),
             strip: None,
+            widgets: None,
             tooltip: String::new(),
             charge_done: ChargeDoneWatcher::default(),
             alerts: AlertManager::default(),
@@ -915,6 +919,95 @@ impl App {
             tray_icon.update(&tray.label, tray.tone.rgb(theme::current().taskbar_light), &tooltip);
         }
         self.show_on_strip(&tray);
+        self.show_widgets();
+    }
+
+    /// What the desktop widgets show now: the list's devices, in the app's language and its windows' colors.
+    pub fn widget_content(&self) -> widgets::Content {
+        let shown = view::widget_view(&self.rows(), &self.settings);
+        widgets::content(&shown, theme::current().apps_light, chrono::Local::now())
+    }
+
+    /// The desktop widgets, there while the settings name any: where the settings say, showing the devices as they
+    /// are now. The widgets' screen, while it is open, shows the same small.
+    fn show_widgets(&mut self) {
+        let none = self.settings.desktop_widgets.is_empty() || self.stopping;
+        if none {
+            self.widgets = None;
+            if self.main.is_none() {
+                return;
+            }
+        }
+        let content = self.widget_content();
+        if let Some(view) = &self.main {
+            view.show_widget_previews(&content);
+        }
+        if none {
+            return;
+        }
+        if self.widgets.is_none() {
+            // The widgets say it from their own thread: it is done on this one
+            self.widgets = Widgets::new(|action| later(move |app| app.widget_action(action)));
+            if self.widgets.is_none() {
+                log::write("desktop widgets: their window couldn't be made");
+            }
+        }
+        if let Some(shown) = &self.widgets {
+            shown.set(&self.settings.desktop_widgets, content, &self.tooltip);
+        }
+    }
+
+    /// What the user did with a widget on the desktop: the settings keep it.
+    fn widget_action(&mut self, action: widgets::Action) {
+        use widgets::Action;
+        let change = |app: &mut App, index: usize, change: &dyn Fn(&mut DesktopWidget)| {
+            app.edit(|s| {
+                if let Some(widget) = s.desktop_widgets.get_mut(index) {
+                    change(widget);
+                }
+            });
+        };
+        match action {
+            Action::Open => self.open(),
+            Action::Add => self.open_widgets(),
+            Action::Moved { index, x, y } => change(self, index, &|w| (w.x, w.y) = (Some(x), Some(y))),
+            Action::Colorful { index, on } => change(self, index, &|w| w.colorful = on),
+            Action::Sized { index, size } => change(self, index, &|w| w.size = size),
+            Action::Removed { index } => self.edit(|s| {
+                if index < s.desktop_widgets.len() {
+                    s.desktop_widgets.remove(index);
+                }
+            }),
+        }
+    }
+
+    /// The widgets' screen asked for a widget: it finds itself a free place on the desktop.
+    pub fn add_widget(&mut self, kind: WidgetKind, size: WidgetSize) {
+        if self.settings.desktop_widgets.len() < DESKTOP_WIDGETS && kind.sizes().contains(&size) {
+            self.edit(|s| s.desktop_widgets.push(DesktopWidget::new(kind, size)));
+        }
+    }
+
+    pub fn remove_widgets(&mut self) {
+        self.edit(|s| s.desktop_widgets.clear());
+    }
+
+    /// Opens the main window on the widgets' screen: "Add a widget…" in a widget's menu.
+    pub fn open_widgets(&mut self) {
+        self.show_main(true);
+        if let Some(view) = &self.main {
+            view.ui.invoke_show_widgets();
+        }
+        // The screen's own word that it came into sight is for the settings' row: it would call back into the app
+        // while this holds it
+        self.show_widget_previews();
+    }
+
+    /// The widgets' screen came into sight: its small pictures are drawn.
+    pub fn show_widget_previews(&self) {
+        if let Some(view) = &self.main {
+            view.show_widget_previews(&self.widget_content());
+        }
     }
 
     /// The taskbar strip, there while the settings say so: the same devices in the same order as the Mac's menu bar
@@ -1076,6 +1169,7 @@ impl App {
         self.test_alert = None;
         self.main = None;
         self.strip = None;
+        self.widgets = None;
         self.tray = None;
         unsafe {
             let _ = DestroyWindow(self.activator);

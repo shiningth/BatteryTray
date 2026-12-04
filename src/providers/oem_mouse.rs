@@ -123,6 +123,10 @@ static MODELS: &[((u16, u16), Model)] = &[
     ((0x3554, 0xF506), compx("vxe:r1-4k", "VGN / VXE Dragonfly R1", C)),
     ((0x3554, 0xFB56), compx("vgn:f2", "VGN Dragonfly F2", R)),
     ((0x3554, 0xFB57), compx("vgn:f2", "VGN Dragonfly F2", C)),
+    // "VGN DragonFly F2 Ultra+": FF02:0002 with 17-byte reports as on the F2's receiver, in two owners' reports
+    // (Wireless-Device-Battery-Monitor issue 166, myfinder-device-battery issue 1217). Asked for in issue #66, not
+    // read here yet. The cable's ID isn't known
+    ((0x3554, 0xFB49), compx("vgn:f2-ultra-plus", "VGN Dragonfly F2 Ultra+", R)),
     ((0x3554, 0xF503), compx("compx:f503", "VGN", R).by_product()),
     // ATK's own vendor ID. Its receivers serve the whole range, so the product string is all there is to go by
     ((0x373B, 0x101A), compx("atk:101a", "ATK", R).by_product()),
@@ -651,6 +655,7 @@ mod tests {
     #[test]
     fn receivers_ask_for_the_link_and_cables_do_not() {
         assert_eq!(model(0x3554, 0xF527).unwrap().link, Link::Ask);
+        assert_eq!(model(0x3554, 0xFB49).unwrap().link, Link::Ask);
         assert_eq!(model(0x3554, 0xF515).unwrap().link, Link::No);
         assert_eq!(model(0x3367, 0x1961).unwrap().link, Link::Must);
         // The rows that were here first are asked as before

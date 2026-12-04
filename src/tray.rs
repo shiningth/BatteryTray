@@ -275,6 +275,7 @@ mod tests {
     /// The icon is drawn again after every poll: anything it doesn't give back adds up to a blank tray icon.
     #[test]
     fn drawing_the_icon_leaves_no_gdi_objects_behind() {
+        let _one = crate::win::GDI_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         const CURRENT_PROCESS: isize = -1;
         const GDI_OBJECTS: u32 = 0;
         let count = || unsafe { GetGuiResources(CURRENT_PROCESS, GDI_OBJECTS) };

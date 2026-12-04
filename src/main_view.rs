@@ -13,12 +13,13 @@ use crate::list_diff::{self, Step};
 use crate::loc::{self, t};
 use crate::reading::DeviceKind;
 use crate::rows::DeviceRow;
-use crate::settings::{AppSettings, MENU_BAR_DEVICES};
+use crate::settings::{AppSettings, WidgetKind, WidgetSize, DESKTOP_WIDGETS, MENU_BAR_DEVICES};
 use crate::sounds::{self, Choice, Event};
 use crate::theme;
 use crate::update_service::Status;
 use crate::updater::Version;
 use crate::view::{self, DeviceView};
+use crate::widgets;
 use crate::win;
 use chrono::{DateTime, Local};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
@@ -137,8 +138,54 @@ impl MainView {
         ui.set_theme(s.theme.clone().into());
         ui.set_taskbar_strip(s.taskbar_strip);
         ui.set_taskbar_devices(s.menu_bar_devices);
+        let widgets = s.desktop_widgets.len();
+        let caption = if widgets == 0 { t("widgets.row.about") } else { loc::tf("widgets.row.count", &[&widgets]) };
+        ui.set_widgets_caption(caption.into());
+        ui.set_widgets_count_text(loc::tf("widgets.count", &[&widgets]).into());
+        ui.set_widgets_any(widgets > 0);
+        ui.set_widgets_full(widgets >= DESKTOP_WIDGETS);
         ui.set_autostart_banner_dismissed(s.autostart_banner_dismissed);
         self.refresh_overlay_status(s, app.overlay.shortcut_available());
+    }
+
+    /// The widgets' screen, while it is open: every widget small, with the user's devices as they are now, or the
+    /// devices of the app's pictures while it has seen none. In the order the screen has them: "Charge next", the
+    /// small, medium and large "Rings", the "List"; as large as they are on the desktop, at this window's scale.
+    pub fn show_widget_previews(&self, content: &widgets::Content) {
+        if !self.ui.get_widgets_open() {
+            return;
+        }
+        const LOOKS: [(WidgetKind, WidgetSize); 5] = [
+            (WidgetKind::Next, WidgetSize::Small),
+            (WidgetKind::Rings, WidgetSize::Small),
+            (WidgetKind::Rings, WidgetSize::Medium),
+            (WidgetKind::Rings, WidgetSize::Large),
+            (WidgetKind::List, WidgetSize::Large),
+        ];
+        let sample;
+        let content = if content.devices.is_empty() {
+            sample = widgets::sample(content.light);
+            &sample
+        } else {
+            content
+        };
+        let scale = self.ui.window().scale_factor();
+        let pictures: Vec<slint::Image> = LOOKS
+            .iter()
+            .map(|&(kind, size)| {
+                // Colorful, as a widget is when it is added
+                let look = widgets::Look { kind, size, colorful: true, hover: false };
+                match widgets::small(look, content, scale) {
+                    Some((pixels, w, h)) => {
+                        let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+                        buffer.make_mut_bytes().copy_from_slice(&pixels);
+                        slint::Image::from_rgba8_premultiplied(buffer)
+                    }
+                    None => slint::Image::default(),
+                }
+            })
+            .collect();
+        self.ui.set_widget_previews(ModelRc::new(VecModel::from(pictures)));
     }
 
     /// The "Sounds" card: the list every row chooses from (sounds::choices, with "Custom file…" after them), what
@@ -353,6 +400,19 @@ fn connect(ui: &MainWindow) {
     });
     ui.on_taskbar_strip_changed(|on| {
         with_app(|a| a.edit(|s| s.taskbar_strip = on));
+    });
+    ui.on_widgets_shown(|| {
+        with_app(|a| a.show_widget_previews());
+    });
+    ui.on_widget_added(|kind, size| {
+        let kind = [WidgetKind::Next, WidgetKind::Rings, WidgetKind::List].get(kind as usize).copied();
+        let size = [WidgetSize::Small, WidgetSize::Medium, WidgetSize::Large].get(size as usize).copied();
+        if let (Some(kind), Some(size)) = (kind, size) {
+            with_app(|a| a.add_widget(kind, size));
+        }
+    });
+    ui.on_widgets_removed(|| {
+        with_app(|a| a.remove_widgets());
     });
     ui.on_taskbar_devices_chosen(|devices| {
         with_app(|a| a.edit(|s| s.menu_bar_devices = devices.clamp(MENU_BAR_DEVICES.0, MENU_BAR_DEVICES.1)));

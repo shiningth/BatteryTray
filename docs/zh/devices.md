@@ -51,7 +51,7 @@
 | 其他基于 Rongyuan 平台的鼠标：**Attack Shark**、Akko、MonsGeek 等，88 种接收器型号 | 2.4 GHz 接收器 | 支持 |
 | **Attack Shark V3 Pro** | 2.4 GHz 接收器 `1D57:FA60`，充电底座 | ✅ 已测试 |
 | 其他使用 Xenta 接收器的鼠标：**Attack Shark** X11、X11 SE、X11 Pro、X3、X3 Max、X3 Pro、X1、X6 / R1、V3、V6、X8 Pro、X8 SE、X8 Plus、G3 Pro；**FURYCUBE** F1、F1 Pro、F3、G3、G9、G9 PRO、G11、G13S；**Delux** M600 Pro / M900 Pro / M900 Mini；**Inphic** IN6 / IN6 SE、IN9 / IN9 Ultra / In9 Pro、IN10 / IN10 MAX、INX；**MAMBASNAKE** M3；**IO** Nova SE | 2.4 GHz 接收器 `1D57:FA60` 或 `1D57:FA65`，或数据线 | 支持 |
-| **VXE / VGN** R1 PRO / PRO MAX、R1 SE / SE+、Dragonfly R1、Dragonfly F2 | 2.4 GHz 接收器或数据线 | 支持 |
+| **VXE / VGN** R1 PRO / PRO MAX、R1 SE / SE+、Dragonfly R1、Dragonfly F2 / F2 Ultra+ | 2.4 GHz 接收器或数据线 | 支持 |
 | **ATK A9 Ultra Max 2.0** | 2.4 GHz 接收器 `373B:11FE` | 支持 |
 | 使用其 1K、8K 和 NearLink 接收器的其他 **ATK** 鼠标（X1、A9、F1、U2 系列等）、ATK ZERO、VXE R1 NK | 2.4 GHz 接收器；X1 Pro Max、A9 Plus、A9 Ultimate、A9 Mini+、F1 Ultimate 2.0 也可用数据线 | 支持 |
 | 使用 CompX 协议的鼠标：**Lamzu** Atlantis / Thorn、**Scyrox** V8 / V8S / V6、**Pulsar** X2 V2 和 CrazyLight 8K 接收器、**G-Wolves** HTX Ultra 及其 8K 接收器、Kysona M600、Hitscan Hyperlight、Cougar Revenger Pro、Dareu A950 Wing / EM901X、HECATE G5M PRO、CHERRY XTRFY、GravaStar、Redragon M916 Pro / M991、ARDOR GAMING Phantom PRO V2、**Endgame Gear** XM2we / OP1we | 2.4 GHz 接收器或数据线 | 支持 |

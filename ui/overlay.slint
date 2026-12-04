@@ -66,9 +66,11 @@ export component OverlayWindow inherits Window {
                     overflow: elide;
                     vertical-alignment: center;
                 }
+                // Charging with the level unknown, the bolt takes the level's place: an empty level would still keep its
+                // gaps on both sides
                 HorizontalLayout {
                     spacing: 3px;
-                    Text {
+                    if entry.level != "": Text {
                         text: entry.level;
                         font-size: 18px;
                         font-weight: 600;

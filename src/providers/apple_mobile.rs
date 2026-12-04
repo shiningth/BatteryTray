@@ -145,8 +145,9 @@ fn subscribe(api: &'static Api) {
             let mode = Cf::string("kCFRunLoopDefaultMode");
             loop {
                 // 1 = kCFRunLoopRunFinished: no source on this thread's run loop (the framework may deliver on the
-                // main one), so it waits rather than spins
-                if CFRunLoopRunInMode(mode.0, 1.0, 0) == 1 {
+                // main one), so it waits rather than spins. Each turn in an autorelease pool of its own: the thread
+                // runs for good and has none (see `mac::autoreleased`)
+                if crate::mac::autoreleased(|| CFRunLoopRunInMode(mode.0, 1.0, 0)) == 1 {
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }

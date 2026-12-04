@@ -98,8 +98,13 @@ pub fn get_text(url: &str, user_agent: &str, accept: Option<&str>) -> Result<Str
 }
 
 /// The body of a GET with headers of its own, given up when a wait for data lasts `step` or the whole three times
-/// that.
+/// that. In an autorelease pool of its own, as a download is: the update service's thread runs for good and has
+/// none (see `mac::autoreleased`).
 pub fn get_text_with(url: &str, user_agent: &str, headers: &[(&str, &str)], step: Duration) -> Result<String> {
+    crate::mac::autoreleased(|| get_text_now(url, user_agent, headers, step))
+}
+
+fn get_text_now(url: &str, user_agent: &str, headers: &[(&str, &str)], step: Duration) -> Result<String> {
     let request = request(url, user_agent, headers)?;
     let answer = Answer::<Vec<u8>>::new();
     let given = answer.clone();
@@ -122,6 +127,10 @@ pub fn get_text_with(url: &str, user_agent: &str, headers: &[(&str, &str)], step
 
 /// Downloads a file of `size` bytes into `path`, telling `progress` each new percentage.
 pub fn download(url: &str, user_agent: &str, path: &Path, size: u64, progress: &dyn Fn(i32)) -> Result<()> {
+    crate::mac::autoreleased(|| download_now(url, user_agent, path, size, progress))
+}
+
+fn download_now(url: &str, user_agent: &str, path: &Path, size: u64, progress: &dyn Fn(i32)) -> Result<()> {
     let request = request(url, user_agent, &[])?;
     let answer = Answer::<()>::new();
     let given = answer.clone();

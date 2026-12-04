@@ -107,7 +107,8 @@ does nothing for a target other than Windows.
   to PNG files, off screen, in the dark theme unless told otherwise (the overlay is dark in both), to check a layout without
   running the app: the device list (with the update banner, and without it for the README; a device's menu, a smaller
   one, a name being edited, the hidden devices shown, and the empty list with the autostart banner), each settings tab
-  (the general one also with the taskbar strip switched on, and with the update card of a newer version), the reminder and the overlay. A drag, a tooltip and an open dropdown need
+  (the general one also with the taskbar strip switched on, and with the update card of a newer version), the desktop
+  widgets' screen, the reminder and the overlay. A drag, a tooltip and an open dropdown need
   a real pointer and are not drawn.
 - `cargo run --example popup_probe` (Windows) - opens the reminder and the overlay as the app does and prints where their windows
   are every 5 ms, with their extended styles: for catching a popup that jumps, can be clicked, takes focus or doesn't
@@ -130,6 +131,15 @@ does nothing for a target other than Windows.
   window (so it is under a full-screen app and in front with Start open, as the taskbar is), and this is how to see it
   on a taskbar the app has never run on: another scale, the taskbar at the top, Windows 10. A layered child window needs
   the app's manifest, which `build.rs` gives the examples too; a test binary has none.
+- `cargo run --example widget_probe -- [folder] [seconds] [light|dark]` (Windows) - the desktop widgets (Settings > General >
+  Desktop, `src/widgets/`) with no app around them. With a folder ("-" for none) it draws every widget to PNG files with
+  the demo's devices: each layout plain and colorful, dark and light, with three devices and with none. Then it puts a
+  medium "Rings" and a "Charge next" on the real desktop for 60 seconds (0: the pictures only), where they find their own
+  free places; they can be dragged and their menus work, what the app would be told is printed, and what a menu changes
+  is done as the app does it. A widget is a window of the app's own, owned by the window that holds the desktop's icons
+  (a child of it is never drawn since Windows 11 24H2) and kept right in front of it, and this is how to see that on a
+  desktop the app has never run on: behind the windows, through "Show desktop", beside another app's desktop windows,
+  on a second screen with another scale.
 
 ## Checked on a real desktop
 

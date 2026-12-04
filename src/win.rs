@@ -189,6 +189,10 @@ pub fn open_path(path: &str, access: u32, flags: u32) -> isize {
     unsafe { CreateFileW(name.as_ptr(), access, SHARE_READ_WRITE, null_mut(), OPEN_EXISTING, flags, 0) }
 }
 
+/// Tests that count GDI objects, and those that make many of them, run one at a time
+#[cfg(test)]
+pub static GDI_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
